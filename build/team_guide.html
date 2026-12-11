@@ -1,0 +1,582 @@
+<html><head><meta charset="utf-8"><style>
+@page { size: A4; margin: 1.6cm; }
+body { font-family: "Liberation Sans", Arial; font-size: 10pt; }
+h1 { font-size: 20pt; color:#1f3d7a; }
+h2 { font-size: 14pt; color:#1f3d7a; border-bottom: 1px solid #1f3d7a; margin-top: 14pt; }
+h3 { font-size: 11.5pt; color:#2a2a2a; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border: 1px solid #888; padding: 2pt 4pt; font-size: 8.5pt; vertical-align: top; }
+th { background: #dbe6f7; }
+code { font-family: "Liberation Mono"; font-size: 8.5pt; }
+pre { font-family: "Liberation Mono"; font-size: 8.5pt; background:#f2f2f2; }
+blockquote { border-left: 3px solid #c00; margin-left: 4pt; padding-left: 6pt; }
+</style></head><body><h1>Smart Classroom IoT Project: Team Guide</h1>
+<p>For every team member. After reading this you should be able to <strong>run the project, explain it, and answer the professor's questions</strong>. Each student is asked about the code separately (20% of the marks), so read the code files too.</p>
+<p>Files that go with this guide (folder <code>Submission/</code>):
+<code>links.txt</code>, <code>Project_Description.pdf</code>, <code>Test_Results.md</code>, <code>Node1/main.py</code>, <code>Node2/main.py</code>, <code>Gateway/main.py</code>, <code>architecture.png</code>.</p>
+<hr />
+<h2>1. What the project is (in one minute)</h2>
+<p>A classroom that controls its <strong>lights</strong> and <strong>fan</strong> by itself:</p>
+<ul>
+<li>Someone is inside <strong>and</strong> it is dark → lights ON.</li>
+<li>Someone is inside <strong>and</strong> it is hot (above 28 °C) → fan ON (OFF again at 26 °C or below).</li>
+<li>Nobody for 30 seconds → everything OFF.</li>
+<li>If a sensor breaks or goes silent → the state is <strong>UNKNOWN</strong> and the system acts safely.</li>
+<li>From a web page (the MQTT browser client) we can switch <strong>AUTO / MANUAL</strong> and force the fan and lights.</li>
+</ul>
+<p><strong>What it adds to real life:</strong> it saves electricity and removes the need for someone to remember switching things off.</p>
+<p>It is built from <strong>three separate simulated ESP32 boards</strong> that talk <strong>only through an MQTT broker</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Wokwi project</th>
+<th>Parts used</th>
+<th>Job</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Node 1</strong></td>
+<td><code>Smart Classroom - Node 1</code></td>
+<td>PIR motion sensor, LDR light sensor</td>
+<td>Senses and publishes</td>
+</tr>
+<tr>
+<td><strong>Node 2</strong></td>
+<td><code>Smart Classroom - Node 2</code></td>
+<td>DHT22 temperature sensor, relay (fan), LED (lights)</td>
+<td>Publishes temperature, obeys commands</td>
+</tr>
+<tr>
+<td><strong>Gateway</strong></td>
+<td><code>Smart Classroom - Gateway</code></td>
+<td>ESP32 only</td>
+<td><strong>The brain.</strong> Validates, decides, publishes commands and the reason</td>
+</tr>
+</tbody>
+</table>
+<p><img src="arch_small.png"></p>
+<blockquote>
+<p><strong>The key rule from the spec:</strong> nodes are simple (read, publish, obey). The <strong>gateway decides</strong>. Only forwarding messages would fail the project.</p>
+</blockquote>
+<h3>Project links (all public)</h3>
+<ul>
+<li>Node 1: https://wokwi.com/projects/482937985142431745</li>
+<li>Node 2: https://wokwi.com/projects/482940845282173953</li>
+<li>Gateway: https://wokwi.com/projects/483032122695692289</li>
+<li>MQTT browser client: https://www.hivemq.com/demos/websocket-client/</li>
+</ul>
+<hr />
+<h2>2. How the project was created (tools and steps)</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it is</th>
+<th>Why we used it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ESP32</strong></td>
+<td>A small computer with Wi-Fi</td>
+<td>The "brain" in each node and in the gateway</td>
+</tr>
+<tr>
+<td><strong>MicroPython</strong></td>
+<td>Python for microcontrollers</td>
+<td>The language required by the spec</td>
+</tr>
+<tr>
+<td><strong>Wokwi</strong> (wokwi.com)</td>
+<td>A website that simulates the ESP32 and the parts</td>
+<td>No hardware needed (spec: simulation only)</td>
+</tr>
+<tr>
+<td><strong>MQTT</strong></td>
+<td>A light messaging protocol (publish/subscribe)</td>
+<td>How the devices talk</td>
+</tr>
+<tr>
+<td><strong>HiveMQ public broker</strong> (<code>broker.hivemq.com</code>)</td>
+<td>A free MQTT "post office" on the internet</td>
+<td>The broker the labs used</td>
+</tr>
+<tr>
+<td><strong>HiveMQ web client</strong></td>
+<td>A web page that is an MQTT client</td>
+<td>Our "dashboard" and remote control</td>
+</tr>
+</tbody>
+</table>
+<p>Steps we followed:</p>
+<ol>
+<li>Read the spec, picked idea #2 <strong>Smart Classroom</strong>, and registered the team.</li>
+<li>Learned the basics from the labs (Lab 3: pins, button, LDR/ADC; Lab 5: Wi-Fi + MQTT + remote LED).</li>
+<li>Designed the <strong>topic names</strong> and the <strong>rules</strong> (see sections 5 and 6).</li>
+<li>Built <strong>Node 1</strong>, then <strong>Node 2</strong>, and checked their values appear in the HiveMQ client.</li>
+<li>Built the <strong>Gateway</strong> (the rules) and the browser commands.</li>
+<li>Added bad-data handling (UNKNOWN), security checks, hysteresis, last will.</li>
+<li>Ran <strong>11 test cases</strong> and recorded the results.</li>
+<li>Wrote the description PDF, the links file, and recorded the demo video.</li>
+</ol>
+<hr />
+<h2>3. How to run it on your own PC</h2>
+<h3>Option A: just watch / present (no setup)</h3>
+<ol>
+<li>Open each Wokwi link in <strong>its own browser window</strong> (not hidden tabs: Chrome slows hidden tabs and the gateway then thinks the data is old).</li>
+<li>Press the green <strong>Play</strong> button. Start in this order and wait for each one: <strong>Gateway → Node 2 → Node 1</strong>.</li>
+<li>Open the HiveMQ web client (section 4) and subscribe to the topics.</li>
+</ol>
+<p>You see the serial monitor under each simulation. You do not need an account to run a public project.</p>
+<blockquote>
+<p><strong>IMPORTANT:</strong> &gt; <strong>Only one person should run the real system at a time.</strong> All three projects use fixed MQTT client IDs and a shared prefix. If two people run the same projects at once, they kick each other off the broker and the results look random.</p>
+</blockquote>
+<h3>Option B: your own practice copy (recommended for studying)</h3>
+<ol>
+<li>Create a free Wokwi account and open each project link.</li>
+<li>Click the project title / menu → <strong>Save a copy</strong> (do this for all three).</li>
+<li>In <strong>each</strong> of the three <code>main.py</code> files change the prefix line to your own unique text:
+   <code>python
+   P = "karim-sc-2026-k7m9"      # change to e.g. "karim-sc-2026-k7m9-ali"</code>
+   It must be <strong>identical in all three of your copies</strong>. The client IDs are built from it, so they become unique too.</li>
+<li>Use your new prefix in the HiveMQ client (<code>yourprefix/#</code>).</li>
+<li>Play the 3 projects in order: Gateway → Node 2 → Node 1.</li>
+</ol>
+<h3>What you should see</h3>
+<table>
+<thead>
+<tr>
+<th>Window</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gateway</td>
+<td><code>WiFi connected</code>, <code>MQTT connected</code>, then a line like <code>{'mode': 'AUTO', 'lights': 'OFF', ..., 'reason': 'room empty -&gt; all OFF'}</code> every 2 s</td>
+</tr>
+<tr>
+<td>Node 1</td>
+<td><code>sent presence = 0  light = 55</code> every 2 s</td>
+</tr>
+<tr>
+<td>Node 2</td>
+<td><code>Temperature: 24.0</code> every 2 s</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>4. HiveMQ web client: exactly what to type</h2>
+<p>Open https://www.hivemq.com/demos/websocket-client/</p>
+<h3>Connection panel</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Host</td>
+<td><code>broker.hivemq.com</code></td>
+</tr>
+<tr>
+<td>Port</td>
+<td><code>8884</code> (the web page uses secure WebSockets)</td>
+</tr>
+<tr>
+<td>ClientID</td>
+<td>leave the generated one (it must be unique; never copy a node's ID)</td>
+</tr>
+<tr>
+<td>Username / Password</td>
+<td>leave empty (public broker)</td>
+</tr>
+<tr>
+<td>Keep Alive</td>
+<td><code>60</code></td>
+</tr>
+<tr>
+<td>SSL</td>
+<td>ticked</td>
+</tr>
+<tr>
+<td>Clean Session</td>
+<td>ticked</td>
+</tr>
+<tr>
+<td>Last-Will fields</td>
+<td>leave empty</td>
+</tr>
+</tbody>
+</table>
+<p>Press <strong>Connect</strong>. It should say <strong>connected</strong> (green).</p>
+<blockquote>
+<p>The ESP32s connect to the same broker, but over plain MQTT on port <strong>1883</strong> (the code does not set a port, so the default 1883 is used). The web page uses 8884 because browsers can only speak WebSockets.</p>
+</blockquote>
+<h3>Subscribe to everything</h3>
+<p>Click <strong>Add New Topic Subscription</strong>, enter:</p>
+<pre><code>karim-sc-2026-k7m9/#
+</code></pre>
+<p>QoS 0. The <code>#</code> wildcard means "everything below this prefix". (With your own copy, use your prefix.)</p>
+<h3>Publish box</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Topic</td>
+<td>the full topic, e.g. <code>karim-sc-2026-k7m9/control/mode</code></td>
+</tr>
+<tr>
+<td>QoS</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Retain</td>
+<td><strong>unticked</strong> (except when clearing retained messages)</td>
+</tr>
+<tr>
+<td>Message</td>
+<td>exactly the text, e.g. <code>MANUAL</code> (no spaces)</td>
+</tr>
+</tbody>
+</table>
+<p>Then click <strong>Publish</strong>.</p>
+<h3>Messages to send (control the system manually)</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Topic</th>
+<th>Message</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>karim-sc-2026-k7m9/control/mode</code></td>
+<td><code>MANUAL</code></td>
+<td>Gateway ignores the sensors</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>karim-sc-2026-k7m9/control/lights</code></td>
+<td><code>ON</code> or <code>OFF</code></td>
+<td>Lights follow you</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>karim-sc-2026-k7m9/control/fan</code></td>
+<td><code>ON</code> or <code>OFF</code></td>
+<td>Fan follows you</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>karim-sc-2026-k7m9/control/mode</code></td>
+<td><code>AUTO</code></td>
+<td>Rules take over again</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Do not</strong> use <code>cmd/...</code> for manual control. The <code>cmd/</code> topics are the <em>gateway's</em> orders to Node 2, and the gateway overwrites anything you publish there within 5 seconds. Always go through <code>control/...</code>.</p>
+<h3>Topics you will see in the message list</h3>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Example message</th>
+<th>Who sends it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.../node1/presence</code></td>
+<td><code>1</code></td>
+<td>Node 1</td>
+</tr>
+<tr>
+<td><code>.../node1/light</code></td>
+<td><code>18</code></td>
+<td>Node 1</td>
+</tr>
+<tr>
+<td><code>.../node1/status</code></td>
+<td><code>online</code></td>
+<td>Node 1 (retained, last will = <code>offline</code>)</td>
+</tr>
+<tr>
+<td><code>.../node2/temp</code></td>
+<td><code>29.5</code></td>
+<td>Node 2</td>
+</tr>
+<tr>
+<td><code>.../node2/status</code></td>
+<td><code>online</code></td>
+<td>Node 2</td>
+</tr>
+<tr>
+<td><code>.../cmd/lights</code>, <code>.../cmd/fan</code></td>
+<td><code>ON</code></td>
+<td>Gateway</td>
+</tr>
+<tr>
+<td><code>.../gateway/state</code></td>
+<td><code>{"mode":"AUTO","lights":"ON","fan":"ON","temp":29.5,"light":18,"reason":"occupied + dark + hot","node1":"online","node2":"online"}</code></td>
+<td>Gateway</td>
+</tr>
+</tbody>
+</table>
+<h3>Clean slate (if something looks stuck)</h3>
+<p>Retained messages stay on the broker. To delete one, tick <strong>Retain</strong>, leave the message <strong>empty</strong>, and publish to <code>.../cmd/lights</code>, <code>.../cmd/fan</code>, <code>.../gateway/state</code>, <code>.../node1/status</code>, <code>.../node2/status</code>.</p>
+<hr />
+<h2>5. The MQTT design</h2>
+<table>
+<thead>
+<tr>
+<th>Topic (after the prefix)</th>
+<th>Payload</th>
+<th>Publisher</th>
+<th>Subscriber</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>node1/presence</code></td>
+<td><code>0</code> / <code>1</code></td>
+<td>Node 1</td>
+<td>Gateway</td>
+</tr>
+<tr>
+<td><code>node1/light</code></td>
+<td><code>0</code>-<code>100</code> (% brightness)</td>
+<td>Node 1</td>
+<td>Gateway</td>
+</tr>
+<tr>
+<td><code>node1/status</code>, <code>node2/status</code></td>
+<td><code>online</code> / <code>offline</code> (retained, last will)</td>
+<td>Node 1, Node 2</td>
+<td>Gateway</td>
+</tr>
+<tr>
+<td><code>node2/temp</code></td>
+<td><code>29.5</code> or <code>ERR</code></td>
+<td>Node 2</td>
+<td>Gateway</td>
+</tr>
+<tr>
+<td><code>cmd/lights</code>, <code>cmd/fan</code></td>
+<td><code>ON</code> / <code>OFF</code> (retained)</td>
+<td>Gateway</td>
+<td>Node 2</td>
+</tr>
+<tr>
+<td><code>control/mode</code></td>
+<td><code>AUTO</code> / <code>MANUAL</code></td>
+<td>Browser</td>
+<td>Gateway</td>
+</tr>
+<tr>
+<td><code>control/lights</code>, <code>control/fan</code></td>
+<td><code>ON</code> / <code>OFF</code></td>
+<td>Browser</td>
+<td>Gateway</td>
+</tr>
+<tr>
+<td><code>gateway/state</code></td>
+<td>JSON with the reason</td>
+<td>Gateway</td>
+<td>Browser</td>
+</tr>
+</tbody>
+</table>
+<p>Every message is sent at most once every 2 seconds per topic (the spec limit is 1 per second).</p>
+<hr />
+<h2>6. How the logic works (walk through the code)</h2>
+<h3>Node 1 (<code>Node1/main.py</code>)</h3>
+<ol>
+<li><code>wifi_connect()</code> joins <code>Wokwi-GUEST</code> (retries up to 3 times).</li>
+<li><code>mqtt_connect()</code> connects to HiveMQ and sets a <strong>last will</strong> (<code>offline</code>) so everybody knows if it dies.</li>
+<li>A pin <strong>interrupt</strong> (<code>pir.irq</code>) remembers any PIR pulse, because we only read every 2 s.</li>
+<li>Every 2 s: read PIR, convert the LDR reading (ADC 0-4095) to 0-100 %, <strong>publish</strong> both.</li>
+</ol>
+<h3>Node 2 (<code>Node2/main.py</code>)</h3>
+<ol>
+<li>Same Wi-Fi and MQTT setup. It <strong>subscribes</strong> to <code>cmd/fan</code> and <code>cmd/lights</code>.</li>
+<li><code>on_msg()</code> runs when a command arrives. It accepts only <code>ON</code> / <code>OFF</code> (validation) and switches the relay or LED.</li>
+<li>Every 2 s it reads the DHT22 and publishes the temperature (or <code>ERR</code> if the sensor fails).</li>
+</ol>
+<h3>Gateway (<code>Gateway/main.py</code>)</h3>
+<ol>
+<li><code>on_msg()</code> receives every message, <strong>validates</strong> it (ranges, allowed words, length) and stores the value with its arrival time.</li>
+<li><code>decide(now)</code> is the brain. In order:</li>
+<li>MANUAL mode → use the browser's values.</li>
+<li>Presence data older than 15 s → <strong>UNKNOWN</strong>, everything OFF.</li>
+<li>No motion in the last 30 s → room empty, everything OFF.</li>
+<li>Lights ON if dark (brightness &lt; 30 %), OFF if bright; unknown light → lights ON (safe for people).</li>
+<li>Fan ON above 28 °C, OFF at 26 °C or lower, <strong>hold the previous state in between (hysteresis)</strong>; unknown temperature → fan OFF.</li>
+<li>It returns the decision <strong>and a text reason</strong>.</li>
+<li>The main loop calls <code>decide()</code> every 2 s, publishes <code>cmd/lights</code> and <code>cmd/fan</code> on change (and every 5 s), and publishes <code>gateway/state</code> as JSON.</li>
+</ol>
+<p>The tuning numbers are constants at the top: <code>STALE_MS</code>, <code>EMPTY_MS</code>, <code>DARK_PCT</code>, <code>FAN_ON_C</code>, <code>FAN_OFF_C</code>.</p>
+<hr />
+<h2>7. IoT concepts the professor may ask about</h2>
+<p><strong>IoT basics:</strong> physical objects with sensors and network connections that sense → connect → process → act with little human help. Layers: perception (sensors/actuators) → network (Wi-Fi, MQTT) → processing (gateway) → application (dashboard). Challenges: security, privacy, data volume, interoperability.</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning (and where it is in our project)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sensor</td>
+<td>Measures the world. PIR (motion), LDR (light), DHT22 (temperature)</td>
+</tr>
+<tr>
+<td>Actuator</td>
+<td>Does something. Relay (fan), LED (lights)</td>
+</tr>
+<tr>
+<td>ESP32</td>
+<td>Microcontroller with Wi-Fi. Runs MicroPython</td>
+</tr>
+<tr>
+<td>Node</td>
+<td>Sensor/actuator + microcontroller + radio. Node 1 and Node 2</td>
+</tr>
+<tr>
+<td>Gateway</td>
+<td>Collects data, processes, decides. Our third ESP32</td>
+</tr>
+<tr>
+<td>Broker</td>
+<td>Receives all messages and passes them on. <code>broker.hivemq.com</code></td>
+</tr>
+<tr>
+<td>Publish / subscribe</td>
+<td>A client <strong>publishes</strong> to a topic; clients <strong>subscribed</strong> to it receive it. Devices never talk directly</td>
+</tr>
+<tr>
+<td>Topic</td>
+<td>The "address" of a message: <code>prefix/node2/temp</code>. Wildcards when subscribing: <code>+</code> one level, <code>#</code> everything below</td>
+</tr>
+<tr>
+<td>Payload</td>
+<td>The message content (<code>29.5</code>, <code>ON</code>, JSON)</td>
+</tr>
+<tr>
+<td>QoS 0/1/2</td>
+<td>At most once / at least once / exactly once. We use 0</td>
+</tr>
+<tr>
+<td>Retain</td>
+<td>The broker keeps the last message of a topic and gives it to new subscribers (we use it for status and commands)</td>
+</tr>
+<tr>
+<td>Last will (LWT)</td>
+<td>A message the broker sends if a client disappears (<code>offline</code>). One of our bonus features</td>
+</tr>
+<tr>
+<td>Keepalive</td>
+<td>A promise to talk regularly, so the broker can detect dead clients (we use 60 s)</td>
+</tr>
+<tr>
+<td>Client ID</td>
+<td>Must be unique per client; a duplicate kicks the other client off</td>
+</tr>
+<tr>
+<td>GPIO / Pin</td>
+<td>A leg of the ESP32. <code>Pin(26, Pin.OUT)</code> = output, <code>Pin(13, Pin.IN)</code> = input</td>
+</tr>
+<tr>
+<td>ADC</td>
+<td>Converts an analog voltage into a number 0-4095 (the LDR). Use ADC1 pins (like GPIO 34) when Wi-Fi is on</td>
+</tr>
+<tr>
+<td>PIR</td>
+<td>Motion sensor, 1 when it sees movement, stays 1 for a few seconds</td>
+</tr>
+<tr>
+<td>DHT22</td>
+<td>Temperature and humidity sensor, needs 2 s between reads</td>
+</tr>
+<tr>
+<td>Relay</td>
+<td>An electric switch driven by a small signal. It stands for the fan</td>
+</tr>
+<tr>
+<td>Hysteresis</td>
+<td>Two thresholds (28 ON / 26 OFF) so the fan does not flicker</td>
+</tr>
+<tr>
+<td>UNKNOWN / stale data</td>
+<td>A reading that is invalid or older than 15 s; the system reacts safely instead of guessing</td>
+</tr>
+<tr>
+<td><code>ticks_ms</code> / <code>ticks_diff</code></td>
+<td>Non-blocking timing; used instead of long <code>sleep</code> so MQTT messages are still received</td>
+</tr>
+<tr>
+<td>Edge vs cloud</td>
+<td>Our gateway decides locally (edge)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Value chain / business model (Section 4 of the labs):</strong> chip and sensor makers → device makers → connectivity (campus Wi-Fi) → platform (broker + dashboard) → system integrator (installs it) → customer (school). Money: device sales, installation, monthly platform fee; the customer saves on electricity.</p>
+<h3>Real-deployment network (asked in the description)</h3>
+<ul>
+<li><strong>Our choice:</strong> Wi-Fi + MQTT (existing infrastructure, light protocol).</li>
+<li><strong>Alternative:</strong> Zigbee (low-power mesh) or LoRaWAN (long range for a campus).</li>
+</ul>
+<h3>Security</h3>
+<ul>
+<li><strong>Measures:</strong> unique long topic prefix; whitelist of commands (<code>AUTO</code>/<code>MANUAL</code>, <code>ON</code>/<code>OFF</code>); range and length validation of every value; nodes obey only <code>ON</code>/<code>OFF</code>; safe UNKNOWN states.</li>
+<li><strong>Remaining risk:</strong> the public broker has <strong>no login and no encryption</strong>. Anyone who knows the prefix can read data or publish fake readings and even command Node 2 directly. In production: private broker, TLS (port 8883), username/password, per-client ACLs.</li>
+</ul>
+<hr />
+<h2>8. Likely questions (practise answering each in your own words)</h2>
+<ol>
+<li>Why do we need a gateway? Why don't the nodes decide? (One place for the rules, nodes stay cheap and replaceable, the spec requires the gateway to decide.)</li>
+<li>Walk me through what happens from the PIR trigger to the LED. (PIR → Node 1 publishes <code>node1/presence</code> → broker → gateway <code>on_msg</code> stores it → <code>decide()</code> → gateway publishes <code>cmd/lights</code> → broker → Node 2 <code>on_msg</code> → LED.)</li>
+<li>Explain publish/subscribe, topics, wildcards, QoS, retain, last will.</li>
+<li>What is hysteresis and why do you use it?</li>
+<li>How do you detect missing or invalid data? What does the system do? Why is "fan OFF" the safe choice for an unknown temperature?</li>
+<li>Why <code>check_msg()</code> in a loop and not a long <code>sleep()</code>? Why <code>ticks_diff</code>?</li>
+<li>Why is there a 30 s window for "occupied" instead of using the PIR value directly?</li>
+<li>What is the security measure and what risk remains? How would you fix it in production?</li>
+<li>Why can't two people run the same project at the same time? (Duplicate client IDs.)</li>
+<li>Why ADC1 and not ADC2? What does <code>ATTN_11DB</code> do? (ADC2 is unavailable with Wi-Fi; 11 dB attenuation lets the ADC read the full 0-3.3 V range.)</li>
+<li>Which network would you use in a real classroom and what is an alternative?</li>
+<li>What would you improve? (TLS and authentication, history/dashboard, more rooms, a display, a third node.)</li>
+</ol>
+<h2>9. Demo order (5-10 min)</h2>
+<ol>
+<li>30 s on the idea and the architecture picture.</li>
+<li>Show the 3 Wokwi windows and the HiveMQ client subscribed to <code>prefix/#</code>.</li>
+<li>Motion + dark → lights ON; hot → fan ON; read the <strong>reason</strong> in <code>gateway/state</code>.</li>
+<li>Show hysteresis (27 °C keeps the fan ON, 25 °C turns it OFF).</li>
+<li>No motion for 30 s → all OFF.</li>
+<li>Browser: <code>MANUAL</code>, force the fan, then <code>AUTO</code>.</li>
+<li>Break data: stop a node or publish <code>ERR</code> as the temperature → UNKNOWN.</li>
+<li>Invalid command → ignored (security). Mention the remaining risk.</li>
+<li>Show the test table.</li>
+</ol>
+<h2>10. Study checklist</h2>
+<ul>
+<li>[ ] I can explain the story of one message from sensor to actuator.</li>
+<li>[ ] I can explain every function in the gateway.</li>
+<li>[ ] I can say what each topic carries and who publishes it.</li>
+<li>[ ] I can run the system on my PC and use the HiveMQ client.</li>
+<li>[ ] I can answer the 12 questions above without reading.</li>
+</ul></body></html>

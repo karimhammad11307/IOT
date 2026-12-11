@@ -1,0 +1,71 @@
+<html><head><meta charset="utf-8">
+<style>
+@page { size: A4; margin: 1.3cm; }
+body { font-family: "Liberation Sans", Arial; font-size: 8.5pt; }
+h1 { font-size: 15pt; margin: 0; color:#1f3d7a; }
+h2 { font-size: 10.5pt; margin: 7pt 0 2pt 0; color:#1f3d7a; border-bottom: 1px solid #1f3d7a; }
+p { margin: 2pt 0; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border: 1px solid #888; padding: 1.5pt 3pt; font-size: 7.5pt; vertical-align: top; }
+th { background: #dbe6f7; }
+code { font-family: "Liberation Mono"; font-size: 7.3pt; }
+</style></head><body>
+
+<h1>Smart Classroom: IoT Project Description</h1>
+<p>CS412 Internet of Things | ESP32 + MicroPython + MQTT on Wokwi | Broker: broker.hivemq.com | Topic prefix: <code>karim-sc-2026-k7m9</code></p>
+
+<h2>1. Idea and users</h2>
+<p>A classroom that saves energy by itself. Two sensor nodes report presence, light and temperature over MQTT. The gateway (our own rules, not just forwarding) decides lights and fan and always publishes <b>the reason</b>. A browser MQTT client can switch AUTO/MANUAL and force lights or fan.
+Users: teachers and students (comfort), facility managers (lower electricity bill). Rules: lights ON if occupied and dark; fan ON above 28 C and OFF at or below 26 C (hysteresis); no motion for 30 s means all OFF; bad or old data becomes UNKNOWN and the system reacts safely.</p>
+
+<h2>2. Architecture</h2>
+<p><img src="arch_small.png"></p>
+<p><b>Node 1</b> (PIR + LDR) and <b>Node 2</b> (DHT22, relay = fan, LED = lights) are separate Wokwi projects that only sense, publish and obey. The <b>Gateway</b> is a third Wokwi project that subscribes, validates, decides and commands. Nodes never talk to each other directly, only through the broker. Simulation notes: the relay stands for the fan; the LDR is a Wokwi photoresistor module.</p>
+
+<h2>3. MQTT topic table (prefix <code>karim-sc-2026-k7m9/</code>)</h2>
+<table>
+<tr><th>Topic</th><th>Payload</th><th>Publisher</th><th>Subscriber</th><th>Rate</th></tr>
+<tr><td>node1/presence</td><td>0 or 1</td><td>Node 1</td><td>Gateway</td><td>every 2 s</td></tr>
+<tr><td>node1/light</td><td>0-100 (% brightness)</td><td>Node 1</td><td>Gateway</td><td>every 2 s</td></tr>
+<tr><td>node1/status, node2/status</td><td>online / offline (retained, last will)</td><td>Node 1, Node 2</td><td>Gateway</td><td>on connect</td></tr>
+<tr><td>node2/temp</td><td>e.g. 29.5, or ERR</td><td>Node 2</td><td>Gateway</td><td>every 2 s</td></tr>
+<tr><td>cmd/lights, cmd/fan</td><td>ON / OFF (retained)</td><td>Gateway</td><td>Node 2</td><td>on change + every 5 s</td></tr>
+<tr><td>control/mode</td><td>AUTO / MANUAL</td><td>Browser</td><td>Gateway</td><td>manual</td></tr>
+<tr><td>control/lights, control/fan</td><td>ON / OFF (used in MANUAL)</td><td>Browser</td><td>Gateway</td><td>manual</td></tr>
+<tr><td>gateway/state</td><td>JSON: mode, lights, fan, temp, light, reason, node status</td><td>Gateway</td><td>Browser</td><td>every 2 s</td></tr>
+</table>
+
+<h2>4. Test table (run in the Wokwi simulation with the HiveMQ browser client)</h2>
+<table>
+<tr><th>#</th><th>Input</th><th>Expected result</th><th>Actual result</th></tr>
+<tr><td>1</td><td>Motion + dark (light below 30%)</td><td>lights ON, reason "occupied + dark"</td><td>As expected. PASS</td></tr>
+<tr><td>2</td><td>Motion + bright</td><td>lights OFF, "occupied + bright"</td><td>As expected. PASS</td></tr>
+<tr><td>3</td><td>Motion + temperature 31 C</td><td>fan ON, "hot"</td><td>As expected. PASS</td></tr>
+<tr><td>4</td><td>Temperature drops to 27 C</td><td>fan stays ON, "hysteresis hold"</td><td>As expected. PASS</td></tr>
+<tr><td>5</td><td>Temperature drops to 25 C</td><td>fan OFF, "cool"</td><td>As expected. PASS</td></tr>
+<tr><td>6</td><td>No motion for 30 s</td><td>lights and fan OFF, "room empty"</td><td>As expected. PASS</td></tr>
+<tr><td>7</td><td>Browser: MANUAL, then control/fan ON</td><td>fan ON whatever the sensors say, "MANUAL override"</td><td>As expected. PASS</td></tr>
+<tr><td>8</td><td>Browser: AUTO</td><td>sensor rules resume</td><td>As expected. PASS</td></tr>
+<tr><td>9</td><td>Node 2 stopped, or temp payload ERR / 999</td><td>"temp UNKNOWN", fan OFF</td><td>As expected. PASS</td></tr>
+<tr><td>10</td><td>Node 1 stopped</td><td>"presence sensor UNKNOWN", all OFF</td><td>As expected. PASS</td></tr>
+<tr><td>11</td><td>Invalid command (HACK, MAYBE, too long)</td><td>ignored, state unchanged</td><td>As expected. PASS</td></tr>
+</table>
+
+<h2>5. Security measures and remaining risk</h2>
+<p><b>Measures:</b> (1) long unique topic prefix; (2) command whitelist: only AUTO/MANUAL and ON/OFF are accepted; (3) validation of every reading (ranges 0-100 and -40..80 C, payload length limit); (4) nodes obey only ON/OFF on their own cmd topics; (5) UNKNOWN safe states for old or invalid data.<br>
+<b>Remaining risk:</b> the public HiveMQ broker has no authentication or encryption, so anyone who learns the prefix can read data or publish fake readings or commands (also directly to the cmd topics). In production we would use a private broker with TLS (port 8883), username/password and per-client ACLs.</p>
+
+<h2>6. Real deployment network</h2>
+<p><b>Choice:</b> Wi-Fi + MQTT (classrooms already have Wi-Fi, MQTT is light and works with many devices). <b>Alternative:</b> Zigbee (low-power mesh for sensors with a local coordinator) or LoRaWAN (long range for a large campus, low data rate).</p>
+
+<h2>7. New features compared with the labs, and bonus</h2>
+<p>Hysteresis on the fan; last-will offline messages with retained status; gateway decision with a published reason; stale-data detection (UNKNOWN); motion interrupt so short PIR pulses are never missed. Bonus business model: sell the kit to schools/universities (devices + installation), with a monthly platform subscription; the saving is lower electricity use.</p>
+
+<h2>8. Team contribution table</h2>
+<table>
+<tr><th>Member</th><th>Contribution</th></tr>
+<tr><td>Karim Hammad</td><td>Architecture and topic design, Node 1, Node 2, Gateway code, testing, documentation and demo</td></tr>
+<tr><td>(add each member here)</td><td>(role, e.g. testing, report, code review)</td></tr>
+</table>
+<p>Wokwi links: see links.txt (Node 1, Node 2, Gateway; all public).</p>
+</body></html>

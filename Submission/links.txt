@@ -1,0 +1,15 @@
+CS412 - Internet of Things | Smart Classroom project
+Stack: ESP32 + MicroPython + MQTT (Wokwi), broker: broker.hivemq.com
+Topic prefix: karim-sc-2026-k7m9
+
+Node 1 (PIR + LDR):
+https://wokwi.com/projects/482937985142431745
+
+Node 2 (DHT22 + relay fan + LED lights):
+https://wokwi.com/projects/482940845282173953
+
+Gateway (decision logic):
+https://wokwi.com/projects/483032122695692289
+
+MQTT browser client: https://www.hivemq.com/demos/websocket-client/
+  Host: broker.hivemq.com | Port: 8884 | SSL: on | Subscribe: karim-sc-2026-k7m9/#
